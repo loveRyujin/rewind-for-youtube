@@ -1,0 +1,102 @@
+{
+  "name": {
+    "message": "Rewind for YouTube 视频回看"
+  },
+  "description": {
+    "message": "回看 YouTube 首页推荐里刚刚刷过、被刷新洗牌掉的视频。非 Google 或 YouTube 官方产品。"
+  },
+  "title": {
+    "message": "刚刚看过"
+  },
+  "search": {
+    "message": "搜索标题、频道或封面文字"
+  },
+  "clear": {
+    "message": "清空"
+  },
+  "confirmClear": {
+    "message": "再点一次清空"
+  },
+  "close": {
+    "message": "关闭"
+  },
+  "empty": {
+    "message": "在 YouTube 首页刷过的视频会出现在这里。"
+  },
+  "noMatch": {
+    "message": "没有匹配的视频"
+  },
+  "today": {
+    "message": "今天"
+  },
+  "yesterday": {
+    "message": "昨天"
+  },
+  "filter": {
+    "message": "筛选"
+  },
+  "filterAll": {
+    "message": "全部"
+  },
+  "filterVideos": {
+    "message": "视频"
+  },
+  "filterShorts": {
+    "message": "Shorts"
+  },
+  "filterLive": {
+    "message": "直播"
+  },
+  "filterUnclicked": {
+    "message": "仅未点开"
+  },
+  "showAll": {
+    "message": "显示全部"
+  },
+  "clickedBadge": {
+    "message": "已点开"
+  },
+  "badgeLive": {
+    "message": "直播"
+  },
+  "badgeShort": {
+    "message": "Shorts"
+  },
+  "badgeMix": {
+    "message": "合辑"
+  },
+  "preventRefresh": {
+    "message": "首页左键新标签页打开"
+  },
+  "preventRefreshTitle": {
+    "message": "在 YouTube 首页左键点击视频时改用新标签页打开，避免返回后首页刷新洗牌"
+  },
+  "ocr": {
+    "message": "搜索封面文字"
+  },
+  "ocrDownloading": {
+    "message": "正在下载文字识别… $PERCENT$%",
+    "placeholders": {
+      "percent": {
+        "content": "$1"
+      }
+    }
+  },
+  "ocrWorking": {
+    "message": "正在识别封面，还剩 $COUNT$ 张",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "ocrReady": {
+    "message": "封面识别就绪"
+  },
+  "ocrError": {
+    "message": "文字识别下载失败，点按重试"
+  },
+  "ocrMatchPrefix": {
+    "message": "封面"
+  }
+}

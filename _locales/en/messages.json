@@ -1,0 +1,102 @@
+{
+  "name": {
+    "message": "Rewind for YouTube"
+  },
+  "description": {
+    "message": "Look back at YouTube Home feed videos you just scrolled past before the feed refreshes. Not affiliated with Google or YouTube."
+  },
+  "title": {
+    "message": "Recently seen"
+  },
+  "search": {
+    "message": "Search title, channel, or thumbnail text"
+  },
+  "clear": {
+    "message": "Clear"
+  },
+  "confirmClear": {
+    "message": "Click again to clear"
+  },
+  "close": {
+    "message": "Close"
+  },
+  "empty": {
+    "message": "Videos you scroll past on YouTube Home show up here."
+  },
+  "noMatch": {
+    "message": "No matching videos"
+  },
+  "today": {
+    "message": "Today"
+  },
+  "yesterday": {
+    "message": "Yesterday"
+  },
+  "filter": {
+    "message": "Filter"
+  },
+  "filterAll": {
+    "message": "All"
+  },
+  "filterVideos": {
+    "message": "Videos"
+  },
+  "filterShorts": {
+    "message": "Shorts"
+  },
+  "filterLive": {
+    "message": "Live"
+  },
+  "filterUnclicked": {
+    "message": "Unclicked"
+  },
+  "showAll": {
+    "message": "Show all"
+  },
+  "clickedBadge": {
+    "message": "Opened"
+  },
+  "badgeLive": {
+    "message": "LIVE"
+  },
+  "badgeShort": {
+    "message": "SHORT"
+  },
+  "badgeMix": {
+    "message": "MIX"
+  },
+  "preventRefresh": {
+    "message": "Open Home videos in new tab"
+  },
+  "preventRefreshTitle": {
+    "message": "Left-clicking a video on Home opens it in a new tab so your feed won't refresh when returning"
+  },
+  "ocr": {
+    "message": "Search text in thumbnails"
+  },
+  "ocrDownloading": {
+    "message": "Downloading text recognition… $PERCENT$%",
+    "placeholders": {
+      "percent": {
+        "content": "$1"
+      }
+    }
+  },
+  "ocrWorking": {
+    "message": "Reading thumbnails, $COUNT$ left",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "ocrReady": {
+    "message": "Thumbnail OCR ready"
+  },
+  "ocrError": {
+    "message": "Couldn't download text recognition. Click to try again"
+  },
+  "ocrMatchPrefix": {
+    "message": "OCR"
+  }
+}
