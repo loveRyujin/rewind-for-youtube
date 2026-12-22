@@ -41,6 +41,15 @@
   "filterVideos": {
     "message": "Videos"
   },
+  "filterMusic": {
+    "message": "Music"
+  },
+  "filterMix": {
+    "message": "Mixes"
+  },
+  "filterPlaylist": {
+    "message": "Playlists"
+  },
   "filterShorts": {
     "message": "Shorts"
   },
@@ -64,6 +73,12 @@
   },
   "badgeMix": {
     "message": "MIX"
+  },
+  "badgeMusic": {
+    "message": "MUSIC"
+  },
+  "badgePlaylist": {
+    "message": "LIST"
   },
   "preventRefresh": {
     "message": "Open Home videos in new tab"

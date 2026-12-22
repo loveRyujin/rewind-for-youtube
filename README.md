@@ -6,10 +6,10 @@ A local-first Chrome extension that saves YouTube Home feed videos you scroll pa
 
 ## Capabilities
 
-- **Seen-only Home capture**: Records only videos scrolled into view on YouTube Home (videos, Shorts, live streams, and mixes), skipping ads and placeholders.
+- **Seen-only Home capture**: Records only items scrolled into view on YouTube Home (videos, music, mixes, playlists, Shorts, and live streams), skipping ads and placeholders. Items seen again in a new session bump to the top.
 - **Side drawer**: Open via the bottom-right button, toolbar icon, or `Alt+Shift+R`. Groups items by browsing session and follows YouTube's light/dark theme.
 - **Search highlights & local thumbnail OCR**: Searches titles, channels, and metadata with keyword highlighting. Optional on-device OCR lets you search text inside thumbnails (CJK & English).
-- **Filters, pins & channel blocklist**: Filter by **All**, **Pinned**, **Videos**, **Shorts**, **Live**, and **Unclicked**. Pinned videos survive the 3,000-item cap and smart clear; blocked channels can be restored anytime.
+- **Filters, pins & channel blocklist**: Filter by **All**, **Pinned**, **Videos**, **Music**, **Mixes**, **Playlists**, **Shorts**, **Live**, and **Unclicked**. Pinned videos survive the 3,000-item cap and smart clear; blocked channels can be restored anytime.
 - **Anti-refresh mode**: Optionally open Home video left-clicks (including hovered inline previews) in a new tab so your feed never reshuffles when returning.
 - **Quick actions & keyboard navigation**: Open channel pages, copy links, remove individual entries, and navigate with `↑` / `↓`, `Enter`, `/`, and `Esc`.
 - **100% local & private**: All history and OCR cache stay in `chrome.storage.local` with zero data uploaded.

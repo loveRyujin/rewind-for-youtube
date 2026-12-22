@@ -248,6 +248,12 @@
     return null;
   }
 
+  function reobserveAll() {
+    io.disconnect();
+    observed.clear();
+    scan();
+  }
+
   function handlePageClick(e) {
     if (!alive()) {
       teardown();
@@ -259,6 +265,9 @@
     // Clicking Home logo or Guide Home link while already on Home starts a new session.
     if (e.type === 'click' && e.button === 0 && isHome() && findInPath(path, HOME_NAV_SELECTOR)) {
       startNewSession();
+      setTimeout(() => {
+        if (alive() && isHome()) reobserveAll();
+      }, 600);
       return;
     }
 
@@ -773,6 +782,8 @@
     .thumb-badge.live { background: #cc0000; }
     .thumb-badge.short { background: rgba(230, 33, 23, 0.92); }
     .thumb-badge.mix { background: rgba(15, 15, 15, 0.9); }
+    .thumb-badge.music { background: rgba(124, 58, 237, 0.92); }
+    .thumb-badge.playlist { background: rgba(3, 105, 161, 0.92); }
 
     .body {
       min-width: 0;
@@ -946,6 +957,9 @@
     ['all', 'filterAll'],
     ['pinned', 'filterPinned'],
     ['video', 'filterVideos'],
+    ['music', 'filterMusic'],
+    ['mix', 'filterMix'],
+    ['playlist', 'filterPlaylist'],
     ['short', 'filterShorts'],
     ['live', 'filterLive'],
     ['unclicked', 'filterUnclicked'],
@@ -1231,6 +1245,10 @@
       badge = h('span', { class: 'thumb-badge short', text: t('badgeShort') });
     } else if (it.kind === 'mix') {
       badge = h('span', { class: 'thumb-badge mix', text: t('badgeMix') });
+    } else if (it.kind === 'playlist') {
+      badge = h('span', { class: 'thumb-badge playlist', text: t('badgePlaylist') });
+    } else if (it.kind === 'music') {
+      badge = h('span', { class: 'thumb-badge music', text: it.duration ? `♪ ${it.duration}` : t('badgeMusic') });
     } else if (it.duration) {
       badge = h('span', { class: 'thumb-badge', text: it.duration });
     }
@@ -1490,6 +1508,17 @@
     render();
   });
 
+  chips.addEventListener(
+    'wheel',
+    (e) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && chips.scrollWidth > chips.clientWidth) {
+        chips.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    },
+    { passive: false }
+  );
+
   preventRefreshBtn.addEventListener('click', () => {
     if (!alive()) return;
     preventRefresh = !preventRefresh;
@@ -1717,8 +1746,12 @@
       return;
     }
     const nowHome = isHome();
+    let isReturnHome = false;
     if (location.pathname !== lastPath) {
-      if (nowHome && !wasHome) startNewSession();
+      if (nowHome && !wasHome) {
+        startNewSession();
+        isReturnHome = true;
+      }
       lastPath = location.pathname;
       wasHome = nowHome;
     }
@@ -1726,7 +1759,8 @@
     if (nowHome) {
       syncTheme();
       place();
-      scan();
+      if (isReturnHome) reobserveAll();
+      else scan();
     }
   }
 

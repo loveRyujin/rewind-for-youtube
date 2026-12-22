@@ -177,6 +177,18 @@ test('parseVideoUrl handles watch, shorts, live, mix, youtu.be, and rejects ads/
     kind: 'mix',
     list: 'RDdQw4w9WgXcQ',
   });
+  assert.deepEqual(YT.parseVideoUrl('/watch?v=GrNbuWWJYiI&list=PLE9hy4A7ZTmpGq7GHf5tgGFWh2277AeDR'), {
+    id: 'GrNbuWWJYiI',
+    url: 'https://www.youtube.com/watch?v=GrNbuWWJYiI&list=PLE9hy4A7ZTmpGq7GHf5tgGFWh2277AeDR',
+    kind: 'playlist',
+    list: 'PLE9hy4A7ZTmpGq7GHf5tgGFWh2277AeDR',
+  });
+  assert.deepEqual(YT.parseVideoUrl('/playlist?list=PLE9hy4A7ZTmpGq7GHf5tgGFWh2277AeDR'), {
+    id: 'pl:PLE9hy4A7ZTmpGq7GHf5tgGFWh2277AeDR',
+    url: 'https://www.youtube.com/playlist?list=PLE9hy4A7ZTmpGq7GHf5tgGFWh2277AeDR',
+    kind: 'playlist',
+    list: 'PLE9hy4A7ZTmpGq7GHf5tgGFWh2277AeDR',
+  });
   assert.deepEqual(YT.parseVideoUrl('https://youtu.be/dQw4w9WgXcQ'), {
     id: 'dQw4w9WgXcQ',
     url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
@@ -275,15 +287,100 @@ test('extractCard parses modern yt-lockup-view-model (normal, live, mix)', () =>
   const mix = el('ytd-rich-item-renderer', {}, [
     el('yt-lockup-view-model', {}, [
       el('yt-collection-thumbnail-view-model', {}, [
-        el('a', { href: '/watch?v=mix_1234567&list=RDmix_1234567' }, []),
+        el('a', { href: '/watch?v=mix_1234567&list=RDmix_1234567' }, [
+          el('yt-thumbnail-badge-view-model', {}, [
+            el('div', { class: 'ytBadgeShapeText' }, ['合辑']),
+          ]),
+        ]),
       ]),
       el('a', { class: 'yt-lockup-metadata-view-model__title', href: '/watch?v=mix_1234567&list=RDmix_1234567' }, [
         'Mix - Lo-Fi Beats',
+      ]),
+      el('yt-content-metadata-view-model', {}, [
+        el('div', { class: 'ytContentMetadataViewModelMetadataRow' }, [
+          el('span', { class: 'ytContentMetadataViewModelMetadataText' }, ['Artist A、Artist B']),
+          el('span', { class: 'ytContentMetadataViewModelMetadataText' }, ['播放列表']),
+        ]),
       ]),
     ]),
   ]);
   const mItem = YT.extractCard(mix);
   assert.equal(mItem.kind, 'mix');
+  assert.equal(mItem.url, 'https://www.youtube.com/watch?v=mix_1234567&list=RDmix_1234567');
+  assert.equal(mItem.channel, 'Artist A、Artist B');
+  assert.equal(mItem.meta, '播放列表');
+
+  // Single music video with list=RD... must classify as music (NOT mix) with clean URL
+  const musicSingle = el('ytd-rich-item-renderer', {}, [
+    el('yt-lockup-view-model', {}, [
+      el('a', { href: '/watch?v=C9pnjaQO9Yo&list=RDC9pnjaQO9Yo&start_radio=1' }, [
+        el('yt-thumbnail-badge-view-model', {}, [
+          el('div', { class: 'ytBadgeShapeText' }, ['3:53']),
+        ]),
+      ]),
+      el('h3', {}, [
+        el('a', { class: 'ytLockupMetadataViewModelTitle', href: '/watch?v=C9pnjaQO9Yo&list=RDC9pnjaQO9Yo&start_radio=1' }, [
+          'DAVICHI - This Love',
+        ]),
+      ]),
+      el('yt-content-metadata-view-model', {}, [
+        el('div', { class: 'ytContentMetadataViewModelMetadataRow' }, [
+          el('span', { class: 'ytContentMetadataViewModelMetadataText' }, [
+            el('a', { href: '/@kbsworldtv' }, ['KBS WORLD TV']),
+          ]),
+        ]),
+      ]),
+    ]),
+  ]);
+  const muItem = YT.extractCard(musicSingle);
+  assert.equal(muItem.kind, 'music');
+  assert.equal(muItem.duration, '3:53');
+  assert.equal(muItem.url, 'https://www.youtube.com/watch?v=C9pnjaQO9Yo');
+
+  // Playlist card (stacked + non-RD list) must classify as playlist, keep list param, strip CTA
+  const playlist = el('ytd-rich-item-renderer', {}, [
+    el('yt-lockup-view-model', {}, [
+      el('yt-collection-thumbnail-view-model', {}, [
+        el('a', { href: '/watch?v=GrNbuWWJYiI&list=PLE9hy4A7ZTmpGq7GHf5tgGFWh2277AeDR' }, [
+          el('div', { class: 'ytBadgeShapeText' }, ['54 个视频']),
+        ]),
+      ]),
+      el('h3', {}, [
+        el('a', { class: 'ytLockupMetadataViewModelTitle', href: '/watch?v=GrNbuWWJYiI&list=PLE9hy4A7ZTmpGq7GHf5tgGFWh2277AeDR' }, [
+          'You Can Build Anything',
+        ]),
+      ]),
+      el('yt-content-metadata-view-model', {}, [
+        el('div', { class: 'ytContentMetadataViewModelMetadataRow' }, [
+          el('a', { href: '/@SeanAIStories' }, ["Sean's AI Stories"]),
+          el('span', { class: 'ytContentMetadataViewModelMetadataText' }, ['5 天前更新']),
+          el('a', { href: '/playlist?list=PLE9hy4A7ZTmpGq7GHf5tgGFWh2277AeDR' }, ['查看完整播放列表']),
+        ]),
+      ]),
+    ]),
+  ]);
+  const pItem = YT.extractCard(playlist);
+  assert.equal(pItem.kind, 'playlist');
+  assert.equal(pItem.url, 'https://www.youtube.com/watch?v=GrNbuWWJYiI&list=PLE9hy4A7ZTmpGq7GHf5tgGFWh2277AeDR');
+  assert.equal(pItem.meta.includes('查看完整播放列表'), false);
+
+  // Pure /playlist?list=... card with no /watch link
+  const purePlaylist = el('ytd-rich-item-renderer', {}, [
+    el('yt-lockup-view-model', {}, [
+      el('a', { href: '/playlist?list=PLabc12345678' }, [
+        el('img', { src: 'https://i.ytimg.com/vi/aaaBBBccc11/hqdefault.jpg' }),
+      ]),
+      el('h3', {}, [
+        el('a', { class: 'ytLockupMetadataViewModelTitle', href: '/playlist?list=PLabc12345678' }, [
+          'Pure Playlist Card',
+        ]),
+      ]),
+    ]),
+  ]);
+  const ppItem = YT.extractCard(purePlaylist);
+  assert.equal(ppItem.id, 'pl:PLabc12345678');
+  assert.equal(ppItem.kind, 'playlist');
+  assert.equal(ppItem.thumb, 'https://i.ytimg.com/vi/aaaBBBccc11/hqdefault.jpg');
 
   // 2026 camelCase YouTube DOM (ytBadgeShapeText + ytContentMetadataViewModelMetadataText)
   const camel = el('ytd-rich-item-renderer', {}, [
@@ -375,49 +472,68 @@ test('ocrSourcesFor builds deduplicated high-to-low fallback URLs', () => {
   ]);
 });
 
-test('upsertItem and mergeItems keep sticky clicked, earliest seenAt, and backfill fields', () => {
+test('upsertItem and mergeItems keep sticky clicked, bump seenAt on new session, and backfill fields', () => {
   const map = new Map();
   YT.upsertItem(
     map,
     { id: 'v1', title: 'Title 1', channel: '', kind: 'video', clicked: false },
     { sessionId: 's1', now: 1000 }
   );
-  // Later lazy-loaded channel & clicked update
+  // Same session re-read must NOT bump seenAt
+  YT.upsertItem(
+    map,
+    { id: 'v1', title: 'Title 1', channel: 'Chan 1', duration: '05:00', kind: 'video', clicked: false },
+    { sessionId: 's1', now: 1500 }
+  );
+  assert.equal(map.get('v1').seenAt, 1000);
+  assert.equal(map.get('v1').channel, 'Chan 1');
+
+  // Later session re-sighting bumps seenAt & sessionId, updates clicked & kind
   YT.upsertItem(
     map,
     { id: 'v1', title: 'Title 1', channel: 'Chan 1', duration: '05:00', kind: 'live', clicked: true },
     { sessionId: 's2', now: 2000 }
   );
-  // Subsequent unclicked sighting must not clear clicked
+  // Subsequent unclicked sighting in newer session must bump seenAt without clearing clicked or live
   YT.upsertItem(map, { id: 'v1', title: 'Title 1', kind: 'video', clicked: false }, { sessionId: 's3', now: 3000 });
 
   const item = map.get('v1');
-  assert.equal(item.seenAt, 1000);
-  assert.equal(item.sessionId, 's1');
+  assert.equal(item.seenAt, 3000);
+  assert.equal(item.sessionId, 's3');
   assert.equal(item.channel, 'Chan 1');
   assert.equal(item.duration, '05:00');
   assert.equal(item.kind, 'live');
   assert.equal(item.clicked, true);
 
-  // Merge from another tab with earlier seenAt
-  const changed = YT.mergeItems(map, [{ id: 'v1', title: 'Title 1', seenAt: 500, sessionId: 's0', clicked: false }]);
-  assert.equal(changed, true);
-  assert.equal(map.get('v1').seenAt, 500);
-  assert.equal(map.get('v1').sessionId, 's0');
+  // Merge from another tab prefers newer seenAt while ignoring older seenAt
+  const ignoredOlder = YT.mergeItems(map, [{ id: 'v1', title: 'Title 1', seenAt: 500, sessionId: 's0', clicked: false }]);
+  assert.equal(ignoredOlder, false);
+  assert.equal(map.get('v1').seenAt, 3000);
+
+  const mergedNewer = YT.mergeItems(map, [{ id: 'v1', title: 'Title 1', seenAt: 4000, sessionId: 's4', clicked: false }]);
+  assert.equal(mergedNewer, true);
+  assert.equal(map.get('v1').seenAt, 4000);
+  assert.equal(map.get('v1').sessionId, 's4');
   assert.equal(map.get('v1').clicked, true);
 });
 
 test('matchesFilter, matchItem (CJK + OCR), and shouldStartNewDivider', () => {
   const items = [
     { id: 'v1', title: 'TypeScript 教程', channel: 'Dev', meta: '1万次观看', kind: 'video', clicked: false, seenAt: 2000, sessionId: 's1' },
+    { id: 'mu1', title: 'Song MV', channel: 'Artist', meta: '', kind: 'music', clicked: false, seenAt: 1950, sessionId: 's1' },
+    { id: 'mx1', title: '合辑 - Mix', channel: 'Various', meta: '', kind: 'mix', clicked: false, seenAt: 1940, sessionId: 's1' },
+    { id: 'pl1', title: 'Course List', channel: 'Teacher', meta: '', kind: 'playlist', clicked: false, seenAt: 1930, sessionId: 's1' },
     { id: 's1', title: 'Cute Cat', channel: 'Pets', meta: '', kind: 'short', clicked: true, seenAt: 1900, sessionId: 's1' },
     { id: 'l1', title: 'Live Coding', channel: 'Stream', meta: '', kind: 'live', clicked: false, seenAt: 1800, sessionId: 's0' },
   ];
 
   assert.equal(items.filter((i) => YT.matchesFilter(i, 'video')).length, 1);
+  assert.equal(items.filter((i) => YT.matchesFilter(i, 'music')).length, 1);
+  assert.equal(items.filter((i) => YT.matchesFilter(i, 'mix')).length, 1);
+  assert.equal(items.filter((i) => YT.matchesFilter(i, 'playlist')).length, 1);
   assert.equal(items.filter((i) => YT.matchesFilter(i, 'short')).length, 1);
   assert.equal(items.filter((i) => YT.matchesFilter(i, 'live')).length, 1);
-  assert.equal(items.filter((i) => YT.matchesFilter(i, 'unclicked')).length, 2);
+  assert.equal(items.filter((i) => YT.matchesFilter(i, 'unclicked')).length, 5);
 
   // CJK space-insensitive search
   const q1 = YT.norm('typescript教程');
@@ -426,8 +542,8 @@ test('matchesFilter, matchItem (CJK + OCR), and shouldStartNewDivider', () => {
   // OCR search
   const ocrMap = { s1: '猫咪 的 日常' };
   const q2 = YT.norm('猫咪的日常');
-  assert.equal(YT.matchItem(items[1], q2, ocrMap, false).matched, false);
-  assert.deepEqual(YT.matchItem(items[1], q2, ocrMap, true), {
+  assert.equal(YT.matchItem(items[4], q2, ocrMap, false).matched, false);
+  assert.deepEqual(YT.matchItem(items[4], q2, ocrMap, true), {
     matched: true,
     viaOcr: true,
     ocrText: '猫咪 的 日常',
@@ -435,8 +551,8 @@ test('matchesFilter, matchItem (CJK + OCR), and shouldStartNewDivider', () => {
 
   // Session dividers
   assert.equal(YT.shouldStartNewDivider(null, items[0]), true);
-  assert.equal(YT.shouldStartNewDivider(items[0], items[1]), false);
-  assert.equal(YT.shouldStartNewDivider(items[1], items[2]), true); // different sessionId
+  assert.equal(YT.shouldStartNewDivider(items[0], items[4]), false);
+  assert.equal(YT.shouldStartNewDivider(items[4], items[5]), true); // different sessionId
   assert.equal(
     YT.shouldStartNewDivider(
       { sessionId: 'a', seenAt: 20 * 60 * 1000 },

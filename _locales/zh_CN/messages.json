@@ -41,6 +41,15 @@
   "filterVideos": {
     "message": "视频"
   },
+  "filterMusic": {
+    "message": "音乐"
+  },
+  "filterMix": {
+    "message": "合辑"
+  },
+  "filterPlaylist": {
+    "message": "播放列表"
+  },
   "filterShorts": {
     "message": "Shorts"
   },
@@ -64,6 +73,12 @@
   },
   "badgeMix": {
     "message": "合辑"
+  },
+  "badgeMusic": {
+    "message": "音乐"
+  },
+  "badgePlaylist": {
+    "message": "播放列表"
   },
   "preventRefresh": {
     "message": "首页左键新标签页打开"
