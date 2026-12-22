@@ -96,7 +96,7 @@ async function getWorker(langs) {
 
   await download(langs);
   worker = await Tesseract.createWorker(key, Tesseract.OEM.LSTM_ONLY, {
-    workerPath: chrome.runtime.getURL('ocr/worker.min.js'),
+    workerPath: chrome.runtime.getURL('ocr/worker-quiet.js'),
     corePath: chrome.runtime.getURL('ocr/tesseract-core-simd-lstm.js'),
     langPath: `${DATA}/${langs[0]}/4.0.0_best_int`,
     workerBlobURL: false,
