@@ -1,5 +1,7 @@
 # Rewind for YouTube
 
+English | [简体中文](./README.zh-CN.md)
+
 A zero-build Manifest V3 Chrome extension that saves YouTube Home feed videos as you scroll past them, so you can always find videos that disappeared when YouTube refreshed or reshuffled your feed.
 
 Inspired by [yetone/rewind-for-x](https://github.com/yetone/rewind-for-x).
@@ -21,6 +23,30 @@ Inspired by [yetone/rewind-for-x](https://github.com/yetone/rewind-for-x).
 2. Enable **Developer mode** in the top-right corner.
 3. Click **Load unpacked** and select this repository folder (`rewind-for-youtube`).
 4. Open [YouTube Home](https://www.youtube.com/) and scroll — click the bottom-right button or press `Alt+Shift+R` to open the drawer.
+
+## Permissions & Privacy
+
+| Permission | Purpose |
+| --- | --- |
+| `storage` | Store video history, filter preferences, and OCR cache in `chrome.storage.local` |
+| `offscreen` | Run Tesseract.js WASM locally in an offscreen document without blocking the page |
+
+No extra `host_permissions` are requested, and no data is ever uploaded.
+
+## Project Structure
+
+```text
+rewind-for-youtube/
+├── manifest.json            # MV3 manifest and permissions
+├── background.js            # Toolbar toggle, OCR queue, and cache cleanup
+├── content.js               # Home feed observer, anti-refresh hook, and Shadow DOM drawer
+├── lib/youtube.js           # Pure extraction, filtering, merging, and search helpers
+├── ocr/                     # Offscreen page, Tesseract.js v7 runtime, and licenses
+├── _locales/                # English and Simplified Chinese messages
+├── icons/                   # 16 / 32 / 48 / 128 PNG icons
+├── tools/icons.py           # Pure Python stdlib icon generator
+└── test/youtube.test.mjs    # Zero-dependency node:test unit tests
+```
 
 ## Development & Verification
 
