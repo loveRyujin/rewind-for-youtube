@@ -4,9 +4,7 @@ English | [简体中文](./README.zh-CN.md)
 
 A local-first Chrome extension that saves YouTube Home feed videos you scroll past, so you can always find them again after the feed refreshes or reshuffles.
 
-[![Rewind for YouTube Demo Video](./docs/demo-poster.jpg)](./docs/demo.mp4)
-
-> ▶ [Watch the full 1080p demo video (45s, with audio)](./docs/demo.mp4)
+https://github.com/user-attachments/assets/631ff154-01e0-41be-aa71-0920ef26efa5
 
 ## Capabilities
 

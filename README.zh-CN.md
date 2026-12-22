@@ -4,9 +4,7 @@
 
 一个纯本地的 Chrome 扩展，在你刷 YouTube 首页时自动记下看过的视频。当推荐流刷新洗牌后，随时打开抽屉找回刚刚没来得及点开的视频。
 
-[![Rewind for YouTube 演示视频](./docs/demo-poster.jpg)](./docs/demo.mp4)
-
-> ▶ [观看完整 1080p 演示视频（45s，含音效）](./docs/demo.mp4)
+https://github.com/user-attachments/assets/631ff154-01e0-41be-aa71-0920ef26efa5
 
 ## 核心能力
 
