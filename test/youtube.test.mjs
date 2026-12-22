@@ -479,3 +479,72 @@ test('ocrTextFromBlocks cleans CJK spacing and filters low-confidence noise', ()
   });
   assert.equal(result, '封面文字\nHello World');
 });
+
+test('channelKey and isChannelBlocked match by normalized URL or channel name', () => {
+  assert.equal(YT.channelKey('Lex Fridman', 'https://www.youtube.com/@LexFridman/'), 'url:/@lexfridman');
+  assert.equal(YT.channelKey('Some Channel', ''), 'name:some channel');
+  assert.equal(YT.channelKey('', ''), '');
+
+  const blocked = [{ key: 'url:/@spamchan', name: 'SpamChan', url: 'https://www.youtube.com/@spamchan' }, 'ClickBait'];
+  assert.equal(
+    YT.isChannelBlocked({ channel: 'SpamChan Renamed', channelUrl: 'https://www.youtube.com/@SPAMCHAN/' }, blocked),
+    true
+  );
+  assert.equal(YT.isChannelBlocked({ channel: 'clickbait', channelUrl: '' }, blocked), true);
+  assert.equal(
+    YT.isChannelBlocked({ channel: 'Good Channel', channelUrl: 'https://www.youtube.com/@good' }, blocked),
+    false
+  );
+  assert.equal(YT.isChannelBlocked({ channel: '', channelUrl: '' }, blocked), false);
+});
+
+test('trimItems retains all pinned items over cap and upsertItem preserves pinned', () => {
+  const list = [
+    { id: 'u1', seenAt: 500, pinned: false },
+    { id: 'u2', seenAt: 400, pinned: false },
+    { id: 'p1', seenAt: 300, pinned: true },
+    { id: 'u3', seenAt: 200, pinned: false },
+    { id: 'p2', seenAt: 100, pinned: true },
+  ];
+  const kept = YT.trimItems(list, 3);
+  assert.deepEqual(
+    kept.map((x) => x.id),
+    ['u1', 'p1', 'p2']
+  );
+
+  // If pinned alone exceed maxItems, all pinned remain
+  assert.deepEqual(
+    YT.trimItems(list, 1).map((x) => x.id),
+    ['p1', 'p2']
+  );
+
+  // upsertItem preserves pinned: true on subsequent unpinned sighting
+  const map = new Map();
+  YT.upsertItem(map, { id: 'v1', title: 'Keep', pinned: true, kind: 'video' }, { sessionId: 's1', now: 100 });
+  YT.upsertItem(map, { id: 'v1', title: 'Keep', pinned: false, kind: 'video' }, { sessionId: 's2', now: 200 });
+  assert.equal(map.get('v1').pinned, true);
+  assert.equal(YT.matchesFilter(map.get('v1'), 'pinned'), true);
+  assert.equal(YT.matchesFilter({ id: 'v2', pinned: false }, 'pinned'), false);
+});
+
+test('highlightRanges handles case-insensitive, multi-match, CJK spacing, and regex chars', () => {
+  assert.deepEqual(YT.highlightRanges('Hello World, hello!', 'hello'), [
+    [0, 5],
+    [13, 18],
+  ]);
+
+  // CJK space-insensitive matching maps back to original indices
+  const cjk = '封面 文字 测试';
+  const ranges = YT.highlightRanges(cjk, YT.norm('封面文字'));
+  assert.deepEqual(ranges, [[0, 5]]);
+  assert.equal(cjk.slice(ranges[0][0], ranges[0][1]), '封面 文字');
+
+  // Regex metacharacters matched literally
+  const reText = 'C++ (v2.0) guide';
+  const reRanges = YT.highlightRanges(reText, 'c++ (v2.0)');
+  assert.deepEqual(reRanges, [[0, 10]]);
+  assert.equal(reText.slice(reRanges[0][0], reRanges[0][1]), 'C++ (v2.0)');
+
+  assert.deepEqual(YT.highlightRanges('No match here', 'xyz'), []);
+  assert.deepEqual(YT.highlightRanges('', 'abc'), []);
+});
