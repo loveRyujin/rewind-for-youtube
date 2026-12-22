@@ -9,7 +9,7 @@
     SESSION_GAP,
     CARD_SELECTOR,
     isHomeUrl,
-    parseVideoUrl,
+    resolveHomeVideoClick,
     extractCard,
     norm,
     channelKey,
@@ -24,7 +24,6 @@
   } = YT;
 
   const PAGE = 80;
-  const t = (k, ...subs) => chrome.i18n.getMessage(k, subs.map(String)) || k;
   const alive = () => {
     try {
       return Boolean(chrome.runtime?.id);
@@ -32,7 +31,45 @@
       return false;
     }
   };
+  const msgCache = new Map();
+  const t = (k, ...subs) => {
+    if (!subs.length && msgCache.has(k)) return msgCache.get(k);
+    if (!alive()) return k;
+    try {
+      const msg = chrome.i18n.getMessage(k, subs.map(String)) || k;
+      if (!subs.length) msgCache.set(k, msg);
+      return msg;
+    } catch {
+      return k;
+    }
+  };
   const isHome = () => isHomeUrl(location);
+
+  let tornDown = false;
+  let pollTimer = 0;
+  let saveTimer = 0;
+  let renderTimer = 0;
+  let armTimer = 0;
+  function teardown() {
+    if (tornDown) return;
+    tornDown = true;
+    clearInterval(pollTimer);
+    clearTimeout(saveTimer);
+    clearTimeout(renderTimer);
+    clearTimeout(armTimer);
+    pollTimer = saveTimer = renderTimer = armTimer = 0;
+    try { mo.disconnect(); } catch {}
+    try { themeMo.disconnect(); } catch {}
+    try { io.disconnect(); } catch {}
+    observed.clear();
+    window.removeEventListener('click', handlePageClick, true);
+    window.removeEventListener('auxclick', handlePageClick, true);
+    window.removeEventListener('yt-navigate-finish', onRouteChange);
+    window.removeEventListener('popstate', onRouteChange);
+    window.removeEventListener('resize', onResize);
+    window.removeEventListener('pointerdown', onPointerDown, true);
+    window.removeEventListener('keydown', onWinKeyDown);
+  }
 
   /** id -> item */
   const items = new Map();
@@ -42,12 +79,14 @@
 
   // ------------------------------------------------------------------ storage
 
-  let saveTimer = 0;
   function sorted() {
     return [...items.values()].sort((a, b) => (b.seenAt || 0) - (a.seenAt || 0));
   }
   function save() {
-    if (!alive()) return;
+    if (!alive()) {
+      teardown();
+      return;
+    }
     clearTimeout(saveTimer);
     saveTimer = 0;
     const arr = trimItems(sorted(), MAX_ITEMS);
@@ -62,7 +101,10 @@
     saveTimer = setTimeout(save, 800);
   }
   function saveNow(extra) {
-    if (!alive()) return;
+    if (!alive()) {
+      teardown();
+      return;
+    }
     clearTimeout(saveTimer);
     saveTimer = 0;
     const arr = trimItems(sorted(), MAX_ITEMS);
@@ -85,7 +127,10 @@
   }
 
   function recordCard(el, opts) {
-    if (!alive()) return null;
+    if (!alive()) {
+      teardown();
+      return null;
+    }
     const data = extractCard(el);
     if (!data) return null;
     if (isChannelBlocked(data, blockedChannels)) return null;
@@ -102,7 +147,11 @@
   }
 
   function markClickedById(id, fallbackData) {
-    if (!alive() || !id) return;
+    if (!alive()) {
+      teardown();
+      return;
+    }
+    if (!id) return;
     const now = Date.now();
     const prev = items.get(id);
     if (prev) {
@@ -122,6 +171,10 @@
 
   const io = new IntersectionObserver(
     (entries) => {
+      if (!alive()) {
+        teardown();
+        return;
+      }
       if (!isHome()) return;
       for (const e of entries) {
         if (!e.isIntersecting) continue;
@@ -172,9 +225,7 @@
 
   const mo = new MutationObserver(() => {
     if (!alive()) {
-      mo.disconnect();
-      themeMo.disconnect();
-      io.disconnect();
+      teardown();
       return;
     }
     if (!scanQueued) {
@@ -187,8 +238,6 @@
 
   let preventRefresh = false;
   const HOME_NAV_SELECTOR = 'a#logo, ytd-guide-entry-renderer a[href="/"], ytd-mini-guide-entry-renderer a[href="/"]';
-  const INTERACTIVE_SKIP_SELECTOR =
-    'button, ytd-menu-renderer, yt-icon-button, tp-yt-paper-dialog, ytd-popup-container, a[href^="/@"], a[href^="/channel/"], a[href^="/c/"], a[href^="/user/"]';
 
   function findInPath(path, selector) {
     for (const node of path) {
@@ -200,7 +249,10 @@
   }
 
   function handlePageClick(e) {
-    if (!alive()) return;
+    if (!alive()) {
+      teardown();
+      return;
+    }
     const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
     if (path.includes(host)) return;
 
@@ -212,22 +264,20 @@
 
     if (!isHome()) return;
 
-    const anchor = findInPath(path, 'a[href]');
-    if (!anchor) return;
-
-    const cardEl = findInPath(path, CARD_SELECTOR);
-    if (!cardEl) return;
-
-    // Ignore Watch Later / 3-dot menu / channel link clicks inside the card.
-    const skipNode = findInPath(path, INTERACTIVE_SKIP_SELECTOR);
-    if (skipNode && skipNode !== anchor) return;
-
-    const parsed = parseVideoUrl(anchor.getAttribute('href') || '');
-    if (!parsed) return;
+    const hit = resolveHomeVideoClick(path);
+    if (!hit) return;
 
     // Ensure the video is recorded and marked as clicked.
-    const rec = recordCard(cardEl, { clicked: true });
-    if (!rec) markClickedById(parsed.id);
+    if (hit.cardEl) {
+      const rec = recordCard(hit.cardEl, { clicked: true });
+      if (!rec) markClickedById(hit.parsed.id);
+    } else {
+      const scope = scanRoot();
+      const matchingLink = scope.querySelector(`a[href*="${hit.parsed.id}"]`);
+      const underlyingCard = matchingLink?.closest(CARD_SELECTOR) || null;
+      const rec = underlyingCard ? recordCard(underlyingCard, { clicked: true }) : null;
+      if (!rec) markClickedById(hit.parsed.id);
+    }
 
     const isPlainLeftClick =
       e.type === 'click' &&
@@ -242,12 +292,12 @@
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation();
-      window.open(parsed.url, '_blank', 'noopener');
+      window.open(hit.parsed.url, '_blank', 'noopener');
     }
   }
 
-  document.addEventListener('click', handlePageClick, true);
-  document.addEventListener('auxclick', handlePageClick, true);
+  window.addEventListener('click', handlePageClick, true);
+  window.addEventListener('auxclick', handlePageClick, true);
 
   // ---------------------------------------------------------------------- UI
 
@@ -1025,7 +1075,10 @@
     return el;
   }
 
-  const lang = chrome.i18n.getUILanguage();
+  let lang = 'en';
+  try {
+    lang = chrome.i18n.getUILanguage() || 'en';
+  } catch {}
   const clock = new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' });
   const dayFmt = new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric' });
 
@@ -1351,7 +1404,6 @@
     if (top > 0) list.scrollTop = top + (list.scrollHeight - before);
   }
 
-  let renderTimer = 0;
   function scheduleRender() {
     clearTimeout(renderTimer);
     renderTimer = setTimeout(render, 250);
@@ -1392,6 +1444,10 @@
   }
 
   function setOpen(v) {
+    if (!alive()) {
+      teardown();
+      return;
+    }
     open = Boolean(v);
     if (open) {
       syncTheme();
@@ -1405,15 +1461,17 @@
     disarm();
   }
 
+  function onPointerDown(e) {
+    if (!alive()) {
+      teardown();
+      return;
+    }
+    if (open && !e.composedPath().includes(host)) setOpen(false);
+  }
+
   fab.addEventListener('click', () => setOpen(!open));
   $('.close').addEventListener('click', () => setOpen(false));
-  addEventListener(
-    'pointerdown',
-    (e) => {
-      if (open && !e.composedPath().includes(host)) setOpen(false);
-    },
-    true
-  );
+  window.addEventListener('pointerdown', onPointerDown, true);
 
   search.addEventListener('input', () => {
     pages = 1;
@@ -1536,7 +1594,6 @@
   );
 
   // Two-click clear that protects pinned videos when both pinned and unpinned exist.
-  let armTimer = 0;
   function disarm() {
     clearTimeout(armTimer);
     clearBtn.classList.remove('armed');
@@ -1640,9 +1697,14 @@
       e.stopPropagation();
     });
   }
-  addEventListener('keydown', (e) => {
+  function onWinKeyDown(e) {
+    if (!alive()) {
+      teardown();
+      return;
+    }
     if (open && e.key === 'Escape') setOpen(false);
-  });
+  }
+  window.addEventListener('keydown', onWinKeyDown);
 
   // ------------------------------------------------------------- SPA routing
 
@@ -1650,6 +1712,10 @@
   let wasHome = isHome();
 
   function onRouteChange() {
+    if (!alive()) {
+      teardown();
+      return;
+    }
     const nowHome = isHome();
     if (location.pathname !== lastPath) {
       if (nowHome && !wasHome) startNewSession();
@@ -1664,11 +1730,22 @@
     }
   }
 
+  function onResize() {
+    if (!alive()) {
+      teardown();
+      return;
+    }
+    if (isHome()) place();
+  }
+
   window.addEventListener('yt-navigate-finish', onRouteChange);
   window.addEventListener('popstate', onRouteChange);
-  window.addEventListener('resize', () => isHome() && place(), { passive: true });
-  setInterval(() => {
-    if (!alive()) return;
+  window.addEventListener('resize', onResize, { passive: true });
+  pollTimer = setInterval(() => {
+    if (!alive()) {
+      teardown();
+      return;
+    }
     if (isHome()) place();
     if (location.pathname !== lastPath) onRouteChange();
   }, 500);
@@ -1676,10 +1753,18 @@
   // ------------------------------------------------------------------- start
 
   chrome.runtime.onMessage.addListener((m) => {
+    if (!alive()) {
+      teardown();
+      return;
+    }
     if (m?.type === 'toggle') setOpen(!open);
   });
 
   chrome.storage.onChanged.addListener((changes, area) => {
+    if (!alive()) {
+      teardown();
+      return;
+    }
     if (area !== 'local') return;
     if (changes.ocrOn) ocrOn = Boolean(changes.ocrOn.newValue);
     if (changes.ocrState) ocrState = changes.ocrState.newValue || null;

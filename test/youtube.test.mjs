@@ -548,3 +548,69 @@ test('highlightRanges handles case-insensitive, multi-match, CJK spacing, and re
   assert.deepEqual(YT.highlightRanges('No match here', 'xyz'), []);
   assert.deepEqual(YT.highlightRanges('', 'abc'), []);
 });
+
+test('resolveHomeVideoClick handles direct card clicks, hover previews, and skips controls', () => {
+  const pathOf = (node) => {
+    const out = [];
+    for (let cur = node; cur; cur = cur.parentElement) out.push(cur);
+    return out;
+  };
+
+  // Direct click inside ytd-rich-item-renderer
+  const img = el('img', {});
+  const cardAnchor = el('a', { href: '/watch?v=JdMDy_1JD8E' }, [img]);
+  const card = el('ytd-rich-item-renderer', {}, [cardAnchor]);
+  const hit1 = YT.resolveHomeVideoClick(pathOf(img));
+  assert.equal(hit1.parsed.id, 'JdMDy_1JD8E');
+  assert.equal(hit1.cardEl, card);
+  assert.equal(hit1.previewEl, null);
+
+  // Hover-preview click on <video> inside <ytd-video-preview> with anchor in path
+  const video = el('video', {});
+  const previewAnchor = el('a', { href: '/watch?v=JdMDy_1JD8E' }, [
+    el('div', { id: 'inline-preview-player' }, [video]),
+  ]);
+  const preview = el('ytd-video-preview', {}, [previewAnchor]);
+  const hit2 = YT.resolveHomeVideoClick(pathOf(video));
+  assert.equal(hit2.parsed.id, 'JdMDy_1JD8E');
+  assert.equal(hit2.cardEl, null);
+  assert.equal(hit2.previewEl, preview);
+
+  // Hover-preview fallback when anchor is a sibling of video container inside preview
+  const siblingVideo = el('video', {});
+  const previewFallback = el('ytd-video-preview', {}, [
+    el('div', { id: 'inline-preview-player' }, [siblingVideo]),
+    el('a', { href: '/watch?v=dQw4w9WgXcQ' }, []),
+  ]);
+  const hit3 = YT.resolveHomeVideoClick(pathOf(siblingVideo));
+  assert.equal(hit3.parsed.id, 'dQw4w9WgXcQ');
+  assert.equal(hit3.previewEl, previewFallback);
+
+  // Click on inline preview controls (.ytp-chrome-bottom / mute button) must NOT be intercepted
+  const muteBtn = el('button', { class: 'ytp-mute-button' }, []);
+  const previewWithControls = el('ytd-video-preview', {}, [
+    el('a', { href: '/watch?v=JdMDy_1JD8E' }, [
+      el('div', { class: 'ytp-chrome-bottom' }, [muteBtn]),
+    ]),
+  ]);
+  assert.equal(YT.resolveHomeVideoClick(pathOf(muteBtn)), null);
+  assert.ok(previewWithControls);
+
+  // Click on Watch Later toggle, 3-dot menu, or channel link inside card must NOT be intercepted
+  const menuBtn = el('div', {}, []);
+  const toggleBtn = el('div', {}, []);
+  const chanLink = el('a', { href: '/@chromedevs' }, ['Chrome Devs']);
+  el('ytd-rich-item-renderer', {}, [
+    el('ytd-menu-renderer', {}, [menuBtn]),
+    el('ytd-thumbnail-overlay-toggle-button-renderer', {}, [toggleBtn]),
+    chanLink,
+    el('a', { href: '/watch?v=JdMDy_1JD8E' }, []),
+  ]);
+  assert.equal(YT.resolveHomeVideoClick(pathOf(menuBtn)), null);
+  assert.equal(YT.resolveHomeVideoClick(pathOf(toggleBtn)), null);
+  assert.equal(YT.resolveHomeVideoClick(pathOf(chanLink)), null);
+
+  // Click completely outside card and preview returns null
+  const outside = el('a', { href: '/watch?v=JdMDy_1JD8E' }, []);
+  assert.equal(YT.resolveHomeVideoClick(pathOf(outside)), null);
+});
