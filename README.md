@@ -18,6 +18,20 @@ https://github.com/user-attachments/assets/631ff154-01e0-41be-aa71-0920ef26efa5
 
 ## Install
 
+### Option 1: Install with an AI Agent
+
+Copy and paste this prompt into Antigravity, Claude Code, Cursor, Codex, etc.:
+
+```text
+Help me install the Rewind for YouTube Chrome extension:
+1. Clone https://github.com/loveRyujin/rewind-for-youtube.git into a permanent local folder (e.g. ~/Extensions/rewind-for-youtube — not a temp folder, since unpacked Chrome extensions must stay on disk).
+2. Verify manifest.json is present (and run `node --test test/youtube.test.mjs` if Node.js is available).
+3. Show me the exact folder path and guide me step by step to open chrome://extensions (or edge://extensions), enable Developer mode, click "Load unpacked", select the folder, and open https://www.youtube.com/ to confirm the bottom-right Rewind button appears.
+4. Explain how to update later via `git pull` and clicking Reload on chrome://extensions.
+```
+
+### Option 2: Manual Install
+
 1. Clone or download this repo: `git clone https://github.com/loveRyujin/rewind-for-youtube.git`
 2. Open `chrome://extensions` (works on Chrome, Edge, ego lite, and other Chromium browsers) and enable **Developer mode**.
 3. Click **Load unpacked** and select the `rewind-for-youtube` folder.

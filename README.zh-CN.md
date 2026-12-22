@@ -18,6 +18,20 @@ https://github.com/user-attachments/assets/631ff154-01e0-41be-aa71-0920ef26efa5
 
 ## 安装使用
 
+### 方式一：复制给 AI Agent 一键引导安装
+
+支持 Antigravity、Claude Code、Cursor、Codex 等 AI Agent，复制下面提示词发送即可：
+
+```text
+帮我安装 Chrome 扩展 Rewind for YouTube：
+1. 将 https://github.com/loveRyujin/rewind-for-youtube.git 克隆到一个长期保留的本地目录（例如 ~/Extensions/rewind-for-youtube，不要放在临时目录，因为已解压扩展需要目录常驻磁盘）。
+2. 确认 manifest.json 存在（如本机有 Node.js，可顺手运行 node --test test/youtube.test.mjs 校验）。
+3. 告诉我该目录的完整路径，并一步步引导我在 Chrome / Edge / ego lite 中打开 chrome://extensions，开启「开发者模式」→ 点击「加载已解压的扩展程序」选中该目录 → 打开 https://www.youtube.com/ 确认右下角出现回看按钮。
+4. 顺便告诉我后续如何用 git pull + 扩展页点刷新来更新。
+```
+
+### 方式二：手动安装
+
 1. 克隆或下载本仓库：`git clone https://github.com/loveRyujin/rewind-for-youtube.git`
 2. 打开 `chrome://extensions`（Edge / ego lite 等 Chromium 内核浏览器同理），开启右上角 **「开发者模式」**。
 3. 点击 **「加载已解压的扩展程序」**，选择 `rewind-for-youtube` 文件夹。
