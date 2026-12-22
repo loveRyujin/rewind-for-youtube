@@ -12,6 +12,10 @@
     parseVideoUrl,
     extractCard,
     norm,
+    channelKey,
+    isChannelBlocked,
+    trimItems,
+    highlightRanges,
     upsertItem,
     mergeItems,
     matchesFilter,
@@ -32,6 +36,7 @@
 
   /** id -> item */
   const items = new Map();
+  let blockedChannels = [];
   let currentSessionId = String(Date.now());
   let lastRecordedAt = 0;
 
@@ -43,7 +48,9 @@
   }
   function save() {
     if (!alive()) return;
-    const arr = sorted().slice(0, MAX_ITEMS);
+    clearTimeout(saveTimer);
+    saveTimer = 0;
+    const arr = trimItems(sorted(), MAX_ITEMS);
     if (arr.length < items.size) {
       items.clear();
       for (const it of arr) items.set(it.id, it);
@@ -53,6 +60,17 @@
   function scheduleSave() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(save, 800);
+  }
+  function saveNow(extra) {
+    if (!alive()) return;
+    clearTimeout(saveTimer);
+    saveTimer = 0;
+    const arr = trimItems(sorted(), MAX_ITEMS);
+    if (arr.length < items.size) {
+      items.clear();
+      for (const it of arr) items.set(it.id, it);
+    }
+    chrome.storage.local.set({ items: arr, ...(extra || {}) }).catch(() => {});
   }
 
   function ensureSession(now) {
@@ -70,6 +88,7 @@
     if (!alive()) return null;
     const data = extractCard(el);
     if (!data) return null;
+    if (isChannelBlocked(data, blockedChannels)) return null;
     const now = Date.now();
     const sessionId = ensureSession(now);
     if (opts?.clicked) data.clicked = true;
@@ -248,6 +267,22 @@
     'M3.5 3.5h5v2h-3v3h-2v-5Zm12 0h5v5h-2v-3h-3v-2Zm-12 12h2v3h3v2h-5v-5Zm15 0h2v5h-5v-2h3v-3ZM8 8h8v2h-3v6h-2v-6H8V8Z',
     'glyph'
   );
+  const ICON_STAR_OUTLINE = svg(
+    'm12 17.27 6.18 3.73-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27Zm0-2.34-3.76 2.27 1-4.28-3.32-2.88 4.38-.38L12 5.63l1.7 4.03 4.38.38-3.32 2.88 1 4.28L12 14.93Z'
+  );
+  const ICON_STAR_FILL = svg(
+    'm12 17.27 6.18 3.73-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27Z'
+  );
+  const ICON_LINK = svg(
+    'M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1ZM8 13h8v-2H8v2Zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5Z'
+  );
+  const ICON_CHECK = svg('M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2Z');
+  const ICON_BLOCK = svg(
+    'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2ZM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9A7.9 7.9 0 0 1 4 12Zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1A7.9 7.9 0 0 1 20 12c0 4.42-3.58 8-8 8Z'
+  );
+  const ICON_REMOVE = svg(
+    'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41Z'
+  );
 
   const CSS = `
     :host { all: initial; }
@@ -265,6 +300,10 @@
       --accent-soft: rgba(230, 33, 23, 0.1);
       --ok: #065fd4;
       --ok-soft: rgba(6, 95, 212, 0.1);
+      --star: #c98a00;
+      --star-soft: rgba(245, 180, 0, 0.16);
+      --hl-bg: rgba(255, 212, 59, 0.55);
+      --hl-fg: #0f0f0f;
       --danger: #cc0000;
       --sheet-edge: transparent;
       --sheet-shadow: -8px 0 32px rgba(0, 0, 0, 0.16), -1px 0 4px rgba(0, 0, 0, 0.06);
@@ -288,6 +327,10 @@
       --accent-soft: rgba(255, 78, 69, 0.16);
       --ok: #3ea6ff;
       --ok-soft: rgba(62, 166, 255, 0.15);
+      --star: #f5b400;
+      --star-soft: rgba(245, 180, 0, 0.16);
+      --hl-bg: rgba(245, 180, 0, 0.35);
+      --hl-fg: #ffffff;
       --danger: #ff6b6b;
       --sheet-edge: rgba(255, 255, 255, 0.12);
       --sheet-shadow: -8px 0 32px rgba(0, 0, 0, 0.55);
@@ -527,7 +570,15 @@
     .toggle[aria-checked="true"] { color: var(--fg); }
     .toggle .tlabel { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    .ocr-pill {
+    .subbar-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex: none;
+      max-width: 55%;
+      min-width: 0;
+    }
+    .ocr-pill, .blocked-pill {
       font-size: 11px;
       line-height: 16px;
       padding: 2px 8px;
@@ -535,12 +586,11 @@
       background: var(--ok-soft);
       color: var(--ok);
       white-space: nowrap;
-      flex: none;
-      max-width: 50%;
+      flex: 0 1 auto;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .ocr-pill[hidden] { display: none; }
+    .ocr-pill[hidden], .blocked-pill[hidden] { display: none; }
     .ocr-pill.error {
       background: var(--accent-soft);
       color: var(--danger);
@@ -549,6 +599,58 @@
     .ocr-pill.ready {
       background: var(--chip-bg);
       color: var(--muted);
+    }
+    .blocked-pill {
+      background: var(--chip-bg);
+      color: var(--muted);
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    .blocked-pill[aria-expanded="true"] {
+      background: var(--fg);
+      color: var(--bg);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .blocked-pill:hover { color: var(--fg); background: var(--press); }
+    }
+    .blocked-panel {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--line);
+    }
+    .blocked-panel[hidden] { display: none; }
+    .blocked-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 24px;
+      padding: 0 4px 0 9px;
+      border-radius: 999px;
+      background: var(--chip-bg);
+      color: var(--fg);
+      font-size: 11.5px;
+      max-width: 100%;
+    }
+    .blocked-chip span {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 180px;
+    }
+    .unblock-btn {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+    }
+    .unblock-btn svg { width: 12px; height: 12px; }
+    @media (hover: hover) and (pointer: fine) {
+      .unblock-btn:hover { background: var(--press); color: var(--fg); }
     }
 
     .list {
@@ -571,13 +673,17 @@
       border-bottom: 1px solid var(--line);
     }
     .card {
+      position: relative;
       display: flex;
       gap: 10px;
       padding: 10px 14px;
       border-bottom: 1px solid var(--line);
       color: inherit;
-      text-decoration: none;
-      transition: background-color 0.16s ease;
+      transition: background-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .card.active {
+      background: var(--hover);
+      box-shadow: inset 3px 0 0 var(--ok);
     }
     .card:focus-visible { outline-offset: -2px; }
     @media (hover: hover) and (pointer: fine) {
@@ -585,12 +691,14 @@
     }
     .thumb-wrap {
       position: relative;
+      display: block;
       width: 148px;
       aspect-ratio: 16 / 9;
       flex: none;
       border-radius: 8px;
       overflow: hidden;
       background: var(--field);
+      text-decoration: none;
     }
     .thumb-wrap img {
       width: 100%;
@@ -627,6 +735,8 @@
       font-size: 13.5px;
       line-height: 18px;
       font-weight: 600;
+      color: inherit;
+      text-decoration: none;
       display: -webkit-box;
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
@@ -640,6 +750,15 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      align-self: flex-start;
+      max-width: 100%;
+    }
+    .vchannel-link {
+      color: var(--muted);
+      text-decoration: none;
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .vchannel-link:hover { color: var(--fg); text-decoration: underline; }
     }
     .vmeta-row {
       display: flex;
@@ -680,6 +799,67 @@
       font-weight: 600;
       margin-right: 4px;
     }
+    mark.hl {
+      background: var(--hl-bg);
+      color: var(--hl-fg);
+      border-radius: 2px;
+      padding: 0 1px;
+    }
+    .card-actions {
+      position: absolute;
+      top: 6px;
+      right: 8px;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 999px;
+      background: var(--bg);
+      box-shadow: 0 1px 6px rgba(0, 0, 0, 0.14), 0 0 0 1px var(--line);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.14s ease;
+    }
+    .card:hover .card-actions,
+    .card:focus-within .card-actions,
+    .card.active .card-actions {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .card.pinned .card-actions {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .card.pinned:not(:hover):not(:focus-within):not(.active) .card-actions .act:not(.act-pin) {
+      display: none;
+    }
+    .act {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+      transition: background-color 0.14s ease, color 0.14s ease;
+    }
+    .act svg { width: 15px; height: 15px; }
+    .act-pin[aria-pressed="true"] { color: var(--star); }
+    .act-copy.copied { color: var(--ok); }
+    @media (hover: hover) and (pointer: fine) {
+      .act:hover { background: var(--hover); color: var(--fg); }
+      .act-pin[aria-pressed="true"]:hover { background: var(--star-soft); color: var(--star); }
+      .act-block:hover, .act-del:hover { background: var(--accent-soft); color: var(--danger); }
+    }
+    .kbd-bar {
+      padding: 6px 14px;
+      border-top: 1px solid var(--line);
+      font-size: 11px;
+      line-height: 16px;
+      color: var(--muted);
+      text-align: center;
+      background: var(--bg);
+      user-select: none;
+    }
 
     .note { padding: 56px 32px; text-align: center; color: var(--muted); }
     .note svg { width: 40px; height: 40px; margin: 0 auto 12px; opacity: 0.55; }
@@ -705,12 +885,16 @@
       .field .lead { top: 13px; }
       .ocr { top: 4px; }
       .chip { height: 34px; line-height: 34px; }
-      .fab, .card, .chip, .icon, .reset, .ocr, .toggle { -webkit-tap-highlight-color: transparent; }
+      .card-actions { opacity: 1; pointer-events: auto; }
+      .card.pinned:not(:hover):not(:focus-within):not(.active) .card-actions .act:not(.act-pin) { display: grid; }
+      .kbd-bar { display: none; }
+      .fab, .card, .chip, .icon, .reset, .ocr, .toggle, .act, .blocked-pill, .unblock-btn { -webkit-tap-highlight-color: transparent; }
     }
   `;
 
   const FILTERS = [
     ['all', 'filterAll'],
+    ['pinned', 'filterPinned'],
     ['video', 'filterVideos'],
     ['short', 'filterShorts'],
     ['live', 'filterLive'],
@@ -742,10 +926,15 @@
             <span class="switch" aria-hidden="true"></span>
             <span class="tlabel">${t('preventRefresh')}</span>
           </button>
-          <button class="ocr-pill" hidden type="button"></button>
+          <div class="subbar-right">
+            <button class="blocked-pill" hidden type="button" aria-expanded="false"></button>
+            <button class="ocr-pill" hidden type="button"></button>
+          </div>
         </div>
+        <div class="blocked-panel" hidden></div>
       </header>
       <div class="list"></div>
+      <div class="kbd-bar">${t('kbdHint')}</div>
     </aside>`;
 
   const $ = (s) => root.querySelector(s);
@@ -755,9 +944,12 @@
   const search = $('.search');
   const count = $('.count');
   const clearBtn = $('.clear');
+  const clearLabel = $('.clear .label');
   const chips = $('.chips');
   const ocrBtn = $('.ocr');
   const ocrPill = $('.ocr-pill');
+  const blockedPill = $('.blocked-pill');
+  const blockedPanel = $('.blocked-panel');
   const ring = $('.ring .bar');
   const preventRefreshBtn = $('.prevent-refresh');
 
@@ -845,7 +1037,125 @@
     return `${day} ${clock.format(d)}`;
   }
 
-  function card(it, ocrHitText) {
+  function showBlocked() {
+    const n = blockedChannels.length;
+    if (!n) {
+      blockedPill.hidden = true;
+      blockedPill.setAttribute('aria-expanded', 'false');
+      blockedPanel.hidden = true;
+      blockedPanel.replaceChildren();
+      return;
+    }
+    blockedPill.hidden = false;
+    blockedPill.textContent = t('blockedChannels', n);
+    const frag = document.createDocumentFragment();
+    for (const ch of blockedChannels) {
+      const key = ch.key || channelKey(ch.name, ch.url);
+      const label = ch.name || key;
+      const chip = h(
+        'span',
+        { class: 'blocked-chip' },
+        h('span', { text: label, title: label }),
+        h('button', {
+          class: 'unblock-btn',
+          type: 'button',
+          'data-key': key,
+          'aria-label': t('unblock'),
+          title: t('unblock'),
+          html: ICON_REMOVE,
+        })
+      );
+      frag.append(chip);
+    }
+    blockedPanel.replaceChildren(frag);
+  }
+
+  function renderHighlighted(text, queryNorm) {
+    const str = String(text || '');
+    const ranges = queryNorm ? highlightRanges(str, queryNorm) : [];
+    if (!ranges.length) return document.createTextNode(str);
+    const frag = document.createDocumentFragment();
+    let cursor = 0;
+    for (const [start, end] of ranges) {
+      if (start > cursor) frag.append(document.createTextNode(str.slice(cursor, start)));
+      frag.append(h('mark', { class: 'hl', text: str.slice(start, end) }));
+      cursor = end;
+    }
+    if (cursor < str.length) frag.append(document.createTextNode(str.slice(cursor)));
+    return frag;
+  }
+
+  function copyText(str) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      return navigator.clipboard.writeText(str).catch(() => fallbackCopy(str));
+    }
+    fallbackCopy(str);
+    return Promise.resolve();
+  }
+
+  function fallbackCopy(str) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = str;
+      ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0';
+      root.append(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    } catch {
+      // Ignore copy failure in restricted contexts
+    }
+  }
+
+  function togglePinById(id) {
+    const prev = items.get(id);
+    if (!prev) return;
+    items.set(id, { ...prev, pinned: !prev.pinned });
+    saveNow();
+    render();
+  }
+
+  function deleteById(id) {
+    if (!items.has(id)) return;
+    items.delete(id);
+    const nextOcr = { ...ocr };
+    if (id in nextOcr) {
+      delete nextOcr[id];
+      ocr = nextOcr;
+      saveNow({ ocr: nextOcr });
+    } else {
+      saveNow();
+    }
+    render();
+  }
+
+  function blockChannelForItem(id) {
+    const it = items.get(id);
+    if (!it || !it.channel) return;
+    const key = channelKey(it.channel, it.channelUrl);
+    if (!key) return;
+    const exists = blockedChannels.some((c) => (c.key || channelKey(c.name, c.url)) === key);
+    if (!exists) {
+      blockedChannels = [...blockedChannels, { key, name: it.channel, url: it.channelUrl || '' }];
+    }
+    const nextOcr = { ...ocr };
+    let ocrDirty = false;
+    for (const [vid, item] of items) {
+      if (isChannelBlocked(item, blockedChannels)) {
+        items.delete(vid);
+        if (vid in nextOcr) {
+          delete nextOcr[vid];
+          ocrDirty = true;
+        }
+      }
+    }
+    if (ocrDirty) ocr = nextOcr;
+    saveNow(ocrDirty ? { blockedChannels, ocr: nextOcr } : { blockedChannels });
+    showBlocked();
+    render();
+  }
+
+  function card(it, ocrHitText, queryNorm, isActive) {
     const img = h('img', {
       src: it.thumb || `https://i.ytimg.com/vi/${it.id}/mqdefault.jpg`,
       loading: 'lazy',
@@ -873,41 +1183,128 @@
     }
 
     const snippet = ocrHitText ? ocrHitText.replace(/\s+/g, ' ').trim() : '';
+    const isPinned = Boolean(it.pinned);
 
-    const a = h(
-      'a',
+    const channelEl = it.channel
+      ? it.channelUrl
+        ? h(
+            'a',
+            {
+              class: 'vchannel vchannel-link',
+              href: it.channelUrl,
+              target: '_blank',
+              rel: 'noopener',
+              title: t('openChannel'),
+            },
+            renderHighlighted(it.channel, queryNorm)
+          )
+        : h('div', { class: 'vchannel' }, renderHighlighted(it.channel, queryNorm))
+      : null;
+
+    const actions = h(
+      'div',
+      { class: 'card-actions' },
+      h('button', {
+        class: 'act act-pin',
+        type: 'button',
+        'aria-pressed': String(isPinned),
+        'aria-label': isPinned ? t('unpin') : t('pin'),
+        title: isPinned ? t('unpin') : t('pin'),
+        html: isPinned ? ICON_STAR_FILL : ICON_STAR_OUTLINE,
+      }),
+      h('button', {
+        class: 'act act-copy',
+        type: 'button',
+        'aria-label': t('copyLink'),
+        title: t('copyLink'),
+        html: ICON_LINK,
+      }),
+      it.channel
+        ? h('button', {
+            class: 'act act-block',
+            type: 'button',
+            'aria-label': t('blockChannel'),
+            title: t('blockChannel'),
+            html: ICON_BLOCK,
+          })
+        : null,
+      h('button', {
+        class: 'act act-del',
+        type: 'button',
+        'aria-label': t('deleteItem'),
+        title: t('deleteItem'),
+        html: ICON_REMOVE,
+      })
+    );
+
+    const cardEl = h(
+      'div',
       {
-        class: `card${it.clicked ? ' clicked' : ''}`,
-        href: it.url,
-        target: '_blank',
-        rel: 'noopener',
+        class: `card${it.clicked ? ' clicked' : ''}${isPinned ? ' pinned' : ''}${isActive ? ' active' : ''}`,
         'data-id': it.id,
+        'data-url': it.url,
       },
-      h('div', { class: 'thumb-wrap' }, img, badge),
+      h(
+        'a',
+        {
+          class: 'thumb-wrap',
+          href: it.url,
+          target: '_blank',
+          rel: 'noopener',
+          'data-open': '1',
+        },
+        img,
+        badge
+      ),
       h(
         'div',
         { class: 'body' },
-        h('div', { class: 'vtitle', text: it.title }),
-        it.channel ? h('div', { class: 'vchannel', text: it.channel }) : null,
+        h(
+          'a',
+          {
+            class: 'vtitle',
+            href: it.url,
+            target: '_blank',
+            rel: 'noopener',
+            'data-open': '1',
+          },
+          renderHighlighted(it.title, queryNorm)
+        ),
+        channelEl,
         it.meta || it.clicked
           ? h(
               'div',
               { class: 'vmeta-row' },
-              it.meta ? h('span', { class: 'vmeta', text: it.meta }) : null,
+              it.meta ? h('span', { class: 'vmeta' }, renderHighlighted(it.meta, queryNorm)) : null,
               it.clicked ? h('span', { class: 'clicked-pill', text: t('clickedBadge') }) : null
             )
           : null,
         snippet
-          ? h('div', { class: 'ocr-hit' }, h('b', { text: `${t('ocrMatchPrefix')}:` }), document.createTextNode(snippet))
+          ? h(
+              'div',
+              { class: 'ocr-hit' },
+              h('b', { text: `${t('ocrMatchPrefix')}:` }),
+              renderHighlighted(snippet, queryNorm)
+            )
           : null
-      )
+      ),
+      actions
     );
-    return a;
+    return cardEl;
   }
 
   let open = false;
   let pages = 1;
   let shown = [];
+  let activeIndex = -1;
+
+  function syncActiveCard() {
+    const cards = list.querySelectorAll('.card');
+    cards.forEach((c, idx) => c.classList.toggle('active', idx === activeIndex));
+    if (activeIndex >= 0 && cards[activeIndex]) {
+      cards[activeIndex].scrollIntoView({ block: 'nearest' });
+    }
+  }
 
   function render() {
     const q = norm(search.value.trim());
@@ -921,20 +1318,25 @@
     shown = entries;
     count.textContent = shown.length ? String(shown.length) : '';
 
+    const visibleEntries = shown.slice(0, pages * PAGE);
+    if (activeIndex >= visibleEntries.length) activeIndex = visibleEntries.length - 1;
+
     const top = list.scrollTop;
     const before = list.scrollHeight;
     const frag = document.createDocumentFragment();
     let prevItem = null;
 
-    for (const { it, ocrText } of shown.slice(0, pages * PAGE)) {
+    for (let i = 0; i < visibleEntries.length; i++) {
+      const { it, ocrText } = visibleEntries[i];
       if (shouldStartNewDivider(prevItem, it)) {
         frag.append(h('div', { class: 'sep', text: sessionLabel(it.seenAt) }));
       }
       prevItem = it;
-      frag.append(card(it, ocrText));
+      frag.append(card(it, ocrText, q, i === activeIndex));
     }
 
     if (!shown.length) {
+      activeIndex = -1;
       frag.append(
         h(
           'div',
@@ -994,7 +1396,9 @@
     if (open) {
       syncTheme();
       pages = 1;
+      activeIndex = -1;
       list.scrollTop = 0;
+      showBlocked();
       render();
     }
     panel.classList.toggle('open', open);
@@ -1013,6 +1417,7 @@
 
   search.addEventListener('input', () => {
     pages = 1;
+    activeIndex = -1;
     list.scrollTop = 0;
     render();
   });
@@ -1022,6 +1427,7 @@
     if (!c || c.dataset.f === filter) return;
     setFilter(c.dataset.f, true);
     pages = 1;
+    activeIndex = -1;
     list.scrollTop = 0;
     render();
   });
@@ -1031,6 +1437,21 @@
     preventRefresh = !preventRefresh;
     showPreventRefresh();
     chrome.storage.local.set({ preventRefresh }).catch(() => {});
+  });
+
+  blockedPill.addEventListener('click', () => {
+    const nextOpen = blockedPanel.hidden;
+    blockedPanel.hidden = !nextOpen;
+    blockedPill.setAttribute('aria-expanded', String(nextOpen));
+  });
+
+  blockedPanel.addEventListener('click', (e) => {
+    const btn = e.target.closest('.unblock-btn[data-key]');
+    if (!btn) return;
+    const key = btn.dataset.key;
+    blockedChannels = blockedChannels.filter((c) => (c.key || channelKey(c.name, c.url)) !== key);
+    if (alive()) chrome.storage.local.set({ blockedChannels }).catch(() => {});
+    showBlocked();
   });
 
   ocrBtn.addEventListener('click', () => {
@@ -1053,11 +1474,54 @@
     if (e.target.closest('.reset')) {
       search.value = '';
       setFilter('all', true);
+      activeIndex = -1;
       render();
       return;
     }
-    const cardLink = e.target.closest('a.card[data-id]');
-    if (cardLink) markClickedById(cardLink.dataset.id);
+    const cardEl = e.target.closest('.card[data-id]');
+    if (!cardEl) return;
+    const id = cardEl.dataset.id;
+
+    if (e.target.closest('.act-pin')) {
+      e.preventDefault();
+      e.stopPropagation();
+      togglePinById(id);
+      return;
+    }
+    const copyBtn = e.target.closest('.act-copy');
+    if (copyBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const url = cardEl.dataset.url || '';
+      if (!url) return;
+      copyText(url).then(() => {
+        copyBtn.classList.add('copied');
+        copyBtn.innerHTML = ICON_CHECK;
+        copyBtn.title = t('copied');
+        setTimeout(() => {
+          if (!copyBtn.isConnected) return;
+          copyBtn.classList.remove('copied');
+          copyBtn.innerHTML = ICON_LINK;
+          copyBtn.title = t('copyLink');
+        }, 1200);
+      });
+      return;
+    }
+    if (e.target.closest('.act-block')) {
+      e.preventDefault();
+      e.stopPropagation();
+      blockChannelForItem(id);
+      return;
+    }
+    if (e.target.closest('.act-del')) {
+      e.preventDefault();
+      e.stopPropagation();
+      deleteById(id);
+      return;
+    }
+    if (e.target.closest('a[data-open="1"]')) {
+      markClickedById(id);
+    }
   });
 
   list.addEventListener(
@@ -1071,29 +1535,108 @@
     { passive: true }
   );
 
-  // Two-click clear instead of confirm()
+  // Two-click clear that protects pinned videos when both pinned and unpinned exist.
   let armTimer = 0;
   function disarm() {
     clearTimeout(armTimer);
     clearBtn.classList.remove('armed');
+    clearLabel.textContent = t('confirmClear');
   }
   clearBtn.addEventListener('click', () => {
+    let hasPinned = false;
+    let hasUnpinned = false;
+    for (const it of items.values()) {
+      if (it.pinned) hasPinned = true;
+      else hasUnpinned = true;
+    }
+    const clearUnpinnedOnly = hasPinned && hasUnpinned;
+
     if (!clearBtn.classList.contains('armed')) {
+      clearLabel.textContent = clearUnpinnedOnly ? t('confirmClearUnpinned') : t('confirmClear');
       clearBtn.classList.add('armed');
       armTimer = setTimeout(disarm, 3000);
       return;
     }
     disarm();
-    items.clear();
     clearTimeout(saveTimer);
-    if (alive()) chrome.storage.local.set({ items: [], ocr: {} }).catch(() => {});
+    saveTimer = 0;
+    if (clearUnpinnedOnly) {
+      const nextOcr = { ...ocr };
+      for (const [id, it] of items) {
+        if (!it.pinned) {
+          items.delete(id);
+          delete nextOcr[id];
+        }
+      }
+      ocr = nextOcr;
+      saveNow({ ocr: nextOcr });
+    } else {
+      items.clear();
+      ocr = {};
+      if (alive()) chrome.storage.local.set({ items: [], ocr: {} }).catch(() => {});
+    }
+    activeIndex = -1;
     render();
   });
 
-  // Isolate YouTube shortcuts (k, j, l, f, /, space, etc.) from the drawer
+  // Isolate YouTube shortcuts and handle drawer keyboard navigation.
   for (const type of ['keydown', 'keyup', 'keypress']) {
     root.addEventListener(type, (e) => {
-      if (e.key === 'Escape' && type === 'keydown') setOpen(false);
+      if (type === 'keydown') {
+        const target = e.target;
+        const inSearch = target === search;
+        const isInteractive =
+          target && typeof target.matches === 'function' && target.matches('button, a[href], input');
+
+        if (e.key === 'Escape') {
+          setOpen(false);
+        } else if (open && e.key === '/' && !inSearch) {
+          e.preventDefault();
+          search.focus();
+          search.select();
+        } else if (open && e.key === 'ArrowDown') {
+          e.preventDefault();
+          const renderedCount = list.querySelectorAll('.card').length;
+          if (!shown.length) return;
+          if (activeIndex < renderedCount - 1) {
+            activeIndex++;
+            syncActiveCard();
+          } else if (shown.length > pages * PAGE) {
+            pages++;
+            activeIndex = renderedCount;
+            render();
+            syncActiveCard();
+          }
+        } else if (open && e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (activeIndex > 0) {
+            activeIndex--;
+            syncActiveCard();
+          } else if (activeIndex === 0) {
+            activeIndex = -1;
+            syncActiveCard();
+            search.focus();
+          }
+        } else if (open && e.key === 'Enter' && activeIndex >= 0 && !isInteractive) {
+          const activeCard = list.querySelectorAll('.card')[activeIndex];
+          const url = activeCard?.dataset?.url;
+          const id = activeCard?.dataset?.id;
+          if (url) {
+            e.preventDefault();
+            window.open(url, '_blank', 'noopener');
+            if (id) markClickedById(id);
+          }
+        } else if (open && e.key === 'Enter' && inSearch && activeIndex >= 0) {
+          const activeCard = list.querySelectorAll('.card')[activeIndex];
+          const url = activeCard?.dataset?.url;
+          const id = activeCard?.dataset?.id;
+          if (url) {
+            e.preventDefault();
+            window.open(url, '_blank', 'noopener');
+            if (id) markClickedById(id);
+          }
+        }
+      }
       e.stopPropagation();
     });
   }
@@ -1149,20 +1692,31 @@
       setFilter(changes.filter.newValue || 'all', false);
       if (open) scheduleRender();
     }
+    if (changes.blockedChannels) {
+      blockedChannels = Array.isArray(changes.blockedChannels.newValue) ? changes.blockedChannels.newValue : [];
+      showBlocked();
+    }
     if (changes.ocrOn || changes.ocrState) showOcr();
     if ((changes.ocr || changes.ocrOn) && open && search.value.trim()) scheduleRender();
     if (changes.items) {
       const next = changes.items.newValue || [];
-      if (!next.length && items.size) items.clear();
-      if (mergeItems(items, next) || !next.length) {
+      if (!saveTimer) {
+        // Reconcile directly when no local write is pending so cross-tab deletes/unpins sync cleanly.
+        items.clear();
+        for (const it of next) {
+          if (it && it.id) items.set(it.id, { ...it, clicked: Boolean(it.clicked), pinned: Boolean(it.pinned) });
+        }
+        if (open) scheduleRender();
+      } else if (mergeItems(items, next)) {
         if (open) scheduleRender();
       }
     }
   });
 
   chrome.storage.local
-    .get(['items', 'filter', 'ocr', 'ocrOn', 'ocrState', 'preventRefresh'])
+    .get(['items', 'filter', 'ocr', 'ocrOn', 'ocrState', 'preventRefresh', 'blockedChannels'])
     .then((s) => {
+      blockedChannels = Array.isArray(s.blockedChannels) ? s.blockedChannels : [];
       mergeItems(items, s.items);
       if (s.items?.length) {
         lastRecordedAt = Math.max(...s.items.map((x) => x.seenAt || 0));
@@ -1174,6 +1728,7 @@
       preventRefresh = Boolean(s.preventRefresh);
       showOcr();
       showPreventRefresh();
+      showBlocked();
       document.documentElement.append(host);
       lastPath = location.pathname;
       wasHome = isHome();

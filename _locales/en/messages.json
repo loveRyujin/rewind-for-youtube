@@ -98,5 +98,46 @@
   },
   "ocrMatchPrefix": {
     "message": "OCR"
+  },
+  "filterPinned": {
+    "message": "Pinned"
+  },
+  "pin": {
+    "message": "Pin video"
+  },
+  "unpin": {
+    "message": "Unpin video"
+  },
+  "copyLink": {
+    "message": "Copy link"
+  },
+  "copied": {
+    "message": "Copied"
+  },
+  "deleteItem": {
+    "message": "Remove"
+  },
+  "blockChannel": {
+    "message": "Don't record this channel"
+  },
+  "blockedChannels": {
+    "message": "Blocked ($COUNT$)",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "unblock": {
+    "message": "Unblock"
+  },
+  "openChannel": {
+    "message": "Open channel"
+  },
+  "confirmClearUnpinned": {
+    "message": "Clear unpinned"
+  },
+  "kbdHint": {
+    "message": "↑↓ Select · Enter Open · / Search"
   }
 }

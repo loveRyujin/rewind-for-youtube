@@ -98,5 +98,46 @@
   },
   "ocrMatchPrefix": {
     "message": "封面"
+  },
+  "filterPinned": {
+    "message": "已星标"
+  },
+  "pin": {
+    "message": "星标暂存"
+  },
+  "unpin": {
+    "message": "取消星标"
+  },
+  "copyLink": {
+    "message": "复制链接"
+  },
+  "copied": {
+    "message": "已复制"
+  },
+  "deleteItem": {
+    "message": "删除记录"
+  },
+  "blockChannel": {
+    "message": "不再记录该频道"
+  },
+  "blockedChannels": {
+    "message": "已屏蔽 $COUNT$ 个频道",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "unblock": {
+    "message": "取消屏蔽"
+  },
+  "openChannel": {
+    "message": "打开频道页"
+  },
+  "confirmClearUnpinned": {
+    "message": "清空未星标"
+  },
+  "kbdHint": {
+    "message": "↑↓ 选择 · Enter 打开 · / 搜索"
   }
 }
